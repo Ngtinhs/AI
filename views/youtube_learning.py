@@ -2,17 +2,21 @@ import time
 
 import streamlit as st
 
+from components.audio import speak_button
 from config.settings import (
     ANALYSIS_CACHE_MAX_ENTRIES,
     CACHE_TTL_SECONDS,
     DEFAULT_LEVEL,
+    LLM_STAGE,
     LONG_TRANSCRIPT_CHARS,
     settings,
 )
 from models.schemas import QuizQuestion, TutorAnalysis
 from prompts.tutor_prompt import PROMPT_VERSION
-from services.gemini_service import MISSING_API_KEY_MESSAGE, analyze_transcript, is_configured
+from services.embedding_service import is_configured as embeddings_configured
+from services.llm_service import MISSING_API_KEY_MESSAGE, analyze_transcript, is_configured
 from services.lesson_service import save_lesson
+from services.search_service import index_lesson
 from services.session_service import clear_lesson, current_level, current_user_id, show_lesson
 from services.youtube_service import get_transcript
 from utils.timing import StageTimer
@@ -31,7 +35,8 @@ def cached_analysis(
     video_id: str,
     model: str,
     prompt_version: str,
-    thinking_budget: int | None,
+    temperature: float | None,
+    reasoning_effort: str,
     learner_level: str,
     _transcript: str,
     _timer: StageTimer,
@@ -56,9 +61,10 @@ def load_analysis(
         return analyze_transcript(transcript, timer=timer, learner_level=learner_level)
     return cached_analysis(
         video_id,
-        settings.gemini_model,
+        settings.llm_model,
         PROMPT_VERSION,
-        settings.gemini_thinking_budget,
+        settings.llm_temperature,
+        settings.llm_reasoning_effort,
         learner_level,
         transcript,
         timer,
@@ -87,7 +93,7 @@ def run_analysis(url: str, force_refresh: bool, learner_level: str) -> None:
                     "và có thể vượt giới hạn của model."
                 )
 
-            st.write("2/2 · Gemini đang tạo bài học, bước này có thể mất một lúc...")
+            st.write("2/2 · AI đang tạo bài học, bước này có thể mất một lúc...")
             result = load_analysis(video_id, transcript, learner_level, timer, force_refresh)
 
             status.update(label="Phân tích video thành công!", state="complete", expanded=False)
@@ -96,8 +102,7 @@ def run_analysis(url: str, force_refresh: bool, learner_level: str) -> None:
             st.error(str(exc))
             return
 
-    # Không có bước "Gemini API" nghĩa là kết quả lấy từ cache.
-    timer.info["from_cache"] = "Gemini API" not in timer.stages
+    timer.info["from_cache"] = LLM_STAGE not in timer.stages
     show_lesson(result, url, learner_level, timings={"stages": timer.stages, "info": timer.info})
 
     user_id = current_user_id()
@@ -105,10 +110,20 @@ def run_analysis(url: str, force_refresh: bool, learner_level: str) -> None:
         st.info("Đăng nhập để lưu bài học này và xem lại sau.")
         return
     try:
-        save_lesson(user_id, video_id, url, learner_level, PROMPT_VERSION, result)
+        lesson_id = save_lesson(user_id, video_id, url, learner_level, PROMPT_VERSION, result)
         st.toast("Đã lưu bài học vào mục Progress.", icon="💾")
     except Exception as exc:
         st.warning(f"Không lưu được bài học: {exc}")
+        return
+
+    if not embeddings_configured():
+        return
+    try:
+        with st.spinner("Đang lập chỉ mục để tìm kiếm theo nghĩa..."):
+            index_lesson(user_id, lesson_id, result)
+    except Exception as exc:
+        # Bài học đã lưu; chỉ mục có thể tạo lại ở trang Progress.
+        st.warning(f"Chưa lập chỉ mục tìm kiếm cho bài học này: {exc}")
 
 
 def render_analysis(analysis: TutorAnalysis) -> None:
@@ -122,12 +137,18 @@ def render_analysis(analysis: TutorAnalysis) -> None:
 
     st.divider()
     st.header("2. Vocabulary")
+    lesson_key = st.session_state.get("lesson_key", "")
     for index, item in enumerate(analysis.vocabulary, start=1):
         with st.expander(f"{index}. {item.word} — {item.meaning_vi}", expanded=True):
             st.write(f"**IPA:** {item.ipa or 'Not provided'}")
             st.write(f"**Meaning:** {item.meaning_vi}")
             st.write(f"**Example:** {item.example}")
             st.write(f"**Example translation:** {item.example_vi}")
+            word_col, example_col = st.columns(2)
+            with word_col:
+                speak_button(item.word, key=f"{lesson_key}_vocab_{index}", label="🔊 Nghe từ")
+            with example_col:
+                speak_button(item.example, key=f"{lesson_key}_example_{index}", label="🔊 Nghe ví dụ")
 
     st.divider()
     st.header("3. Key Sentences")
@@ -135,6 +156,7 @@ def render_analysis(analysis: TutorAnalysis) -> None:
         with st.expander(f"{index}. {item.english}", expanded=True):
             st.write(f"**Vietnamese:** {item.vietnamese}")
             st.write(f"**How to use:** {item.usage_vi}")
+            speak_button(item.english, key=f"{lesson_key}_sentence_{index}")
 
     st.divider()
     st.header("4. Quiz")
@@ -185,7 +207,7 @@ def render_timings(render_seconds: float) -> None:
 
     with st.expander("⏱ Chi tiết thời gian xử lý"):
         if timings["info"].get("from_cache"):
-            st.success("Kết quả lấy từ cache, không gọi lại YouTube và Gemini.")
+            st.success("Kết quả lấy từ cache, không gọi lại YouTube và AI model.")
 
         rows = [{"Stage": name, "Seconds": sec} for name, sec in timings["stages"].items()]
         rows.append({"Stage": "UI Rendering (lần hiển thị này)", "Seconds": round(render_seconds, 3)})
@@ -222,7 +244,7 @@ else:
 url = st.text_input("YouTube video URL", placeholder="https://www.youtube.com/watch?v=...")
 force_refresh = st.checkbox(
     "Phân tích lại từ đầu (bỏ qua cache)",
-    help="Dùng khi bạn muốn Gemini tạo một bài học mới cho cùng video.",
+    help="Dùng khi bạn muốn AI tạo một bài học mới cho cùng video.",
 )
 
 if st.button("Analyze Video", type="primary", use_container_width=True):

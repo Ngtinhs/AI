@@ -1,11 +1,11 @@
 """
-Đo thời gian từng bước của luồng YouTube -> Gemini (không qua giao diện, không dùng cache).
+Đo thời gian từng bước của luồng YouTube -> AI model (không qua giao diện, không dùng cache).
 
-Cách chạy (ở thư mục gốc project, cần file .env có GEMINI_API_KEY):
+Cách chạy (ở thư mục gốc project, cần file .env có LLM_API_KEY):
     python scripts/benchmark_youtube.py <URL1> <URL2> ... --runs 3
 
-Thử F7 (thinking budget) thì đặt biến môi trường trước khi chạy, ví dụ PowerShell:
-    $env:GEMINI_THINKING_BUDGET = "0"; python scripts/benchmark_youtube.py <URL> --runs 3
+Thử mức reasoning khác thì đặt biến môi trường trước khi chạy, ví dụ PowerShell:
+    $env:LLM_REASONING_EFFORT = "low"; python scripts/benchmark_youtube.py <URL> --runs 3
 
 Kết quả bài học của mỗi lần chạy được lưu trong benchmark_results/ để so sánh chất lượng.
 """
@@ -21,13 +21,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.stdout.reconfigure(encoding="utf-8")  # để terminal Windows in được tiếng Việt
 
-from config.settings import settings  # noqa: E402
-from services.gemini_service import analyze_transcript  # noqa: E402
+from config.settings import LLM_STAGE, settings  # noqa: E402
+from services.llm_service import analyze_transcript  # noqa: E402
 from services.youtube_service import get_transcript  # noqa: E402
 from utils.timing import StageTimer  # noqa: E402
 from utils.validators import extract_video_id  # noqa: E402
 
-STAGES = ["URL Validation", "Transcript Retrieval", "Transcript Processing", "Gemini API", "Validation"]
+STAGES = ["URL Validation", "Transcript Retrieval", "Transcript Processing", LLM_STAGE, "Validation"]
 OUTPUT_DIR = PROJECT_ROOT / "benchmark_results"
 
 
@@ -53,12 +53,13 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=3, help="Số lần chạy mỗi URL")
     args = parser.parse_args()
 
-    if not settings.gemini_api_key:
-        sys.exit("Thiếu GEMINI_API_KEY trong file .env")
+    if not settings.llm_api_key:
+        sys.exit("Thiếu LLM_API_KEY trong file .env")
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    print(f"Model: {settings.gemini_model} | thinking_budget: {settings.gemini_thinking_budget} (None = mặc định)\n")
+    effort = settings.llm_reasoning_effort or "default"
+    print(f"Model: {settings.llm_model} | temperature: {settings.llm_temperature} | reasoning: {effort}\n")
 
     for url in args.urls:
         print(f"=== {url}")
@@ -89,7 +90,7 @@ def main() -> None:
         print()
 
         video_id = extract_video_id(url) or "invalid"
-        out_file = OUTPUT_DIR / f"{stamp}_{video_id}_tb{settings.gemini_thinking_budget}.json"
+        out_file = OUTPUT_DIR / f"{stamp}_{video_id}_{settings.llm_model}_{effort}.json"
         out_file.write_text(json.dumps(saved_runs, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Đã lưu chi tiết: {out_file}\n")
 

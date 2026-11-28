@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from models.schemas import LessonSummary, TutorAnalysis
-from services.database import fetch_all, fetch_one, upsert
+from services.database import fetch_all, fetch_one, get_connection, upsert
 from utils.clock import now
 
 
@@ -12,8 +12,8 @@ def save_lesson(
     learner_level: str,
     prompt_version: str,
     analysis: TutorAnalysis,
-) -> None:
-    """Cùng người + video + level -> ghi đè bằng bài mới nhất."""
+) -> int:
+    """Cùng người + video + level -> ghi đè bằng bài mới nhất (giữ nguyên lesson_id). Trả về lesson_id."""
     row = {
         "user_id": user_id,
         "video_id": video_id,
@@ -23,7 +23,12 @@ def save_lesson(
         "analysis_json": analysis.model_dump_json(),
         "created_at": now().isoformat(),
     }
-    upsert("lessons", row, keys=("user_id", "video_id", "learner_level"))
+    with get_connection():
+        upsert("lessons", row, keys=("user_id", "video_id", "learner_level"))
+        return fetch_one(
+            "SELECT lesson_id FROM lessons WHERE user_id = ? AND video_id = ? AND learner_level = ?",
+            (user_id, video_id, learner_level),
+        )["lesson_id"]
 
 
 def list_lessons(user_id: str) -> list[LessonSummary]:

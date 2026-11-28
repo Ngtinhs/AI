@@ -19,21 +19,31 @@ elif not user_id:
     st.warning("Bạn đã làm Placement Test nhưng chưa đăng nhập, nên kết quả chưa được lưu.")
     login_link(LOGIN_TO_SAVE_LABEL)
 
+def level_caption(level: str | None, user_id: str | None) -> str:
+    if level is None:
+        return "Làm Placement Test để đánh giá"
+    if not user_id:
+        return "Chưa lưu, đăng nhập để giữ kết quả"
+    return "Theo Placement Test gần nhất"
+
+
 # "—": chức năng chưa có dữ liệu, không phải số 0.
+# height="stretch": các ô trong cùng hàng cao bằng nhau dù nội dung dài ngắn khác nhau.
 col1, col2, col3, col4 = st.columns(4)
-with col1.container(border=True):
+with col1.container(border=True, height="stretch"):
     st.metric("Trình độ hiện tại", level_text(level))
-with col2.container(border=True):
+    st.caption(level_caption(level, user_id))
+with col2.container(border=True, height="stretch"):
     if user_id:
         st.metric("Bài học đã lưu", count_lessons(user_id))
         st.page_link(Page.PROGRESS, label="Xem danh sách")
     else:
         st.metric("Bài học đã lưu", "—")
         st.caption("Đăng nhập để lưu bài học")
-with col3.container(border=True):
+with col3.container(border=True, height="stretch"):
     st.metric("Từ vựng đã lưu", "—")
     st.caption("Có từ Week 4")
-with col4.container(border=True):
+with col4.container(border=True, height="stretch"):
     st.metric("Kết quả Quiz", "—")
     st.caption("Có từ Week 5")
 
@@ -44,7 +54,7 @@ QUICK_LINKS = [
     ("**👤 Learner Profile**", "Xem hồ sơ học tập của bạn.", Page.LEARNER_PROFILE),
 ]
 for col, (title, caption, page) in zip(st.columns(len(QUICK_LINKS)), QUICK_LINKS):
-    with col.container(border=True):
+    with col.container(border=True, height="stretch"):
         st.markdown(title)
         st.caption(caption)
         st.page_link(page, label="Mở")

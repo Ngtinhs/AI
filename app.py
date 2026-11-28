@@ -1,8 +1,14 @@
-import streamlit as st
+import truststore
 
-from config.settings import APP_ICON, APP_NAME, APP_TAGLINE
-from services.session_service import current_level, current_user_id, logout
-from utils.ui import LOGIN_LABEL, Page, level_text
+# Dùng kho chứng chỉ của hệ điều hành thay cho certifi: mạng công ty kiểm tra HTTPS bằng chứng chỉ riêng
+# (Windows tin, certifi không tin) -> lỗi CERTIFICATE_VERIFY_FAILED khi gọi YouTube. Phải chạy trước mọi request.
+truststore.inject_into_ssl()
+
+import streamlit as st  # noqa: E402
+
+from config.settings import APP_ICON, APP_NAME, APP_TAGLINE  # noqa: E402
+from services.session_service import current_level, current_user_id, logout  # noqa: E402
+from utils.ui import LOGIN_LABEL, Page, level_text  # noqa: E402
 
 st.set_page_config(page_title=APP_NAME, page_icon=APP_ICON, layout="wide")
 

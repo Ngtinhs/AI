@@ -2,6 +2,9 @@
 Trạng thái phiên Streamlit:
 - `user_id` (None = khách) và `guest_result` (kết quả test chưa lưu của khách).
 - `analysis`, `video_url`, `lesson_level`, `lesson_key`, `timings`: bài học đang hiển thị ở YouTube Learning.
+- `chat_history`, `chat_session_id`: cuộc trò chuyện đang mở ở AI Tutor; session_id = None khi chưa lưu
+  vào database (cuộc trò chuyện mới, hoặc của khách).
+- `search_results`: kết quả tìm kiếm theo nghĩa gần nhất ở trang Progress.
 Các trang đọc/ghi những key này qua module này thay vì tự đặt tên key.
 """
 
@@ -12,6 +15,11 @@ import streamlit as st
 from models.schemas import TutorAnalysis
 from services.assessment_service import record_assessment
 from services.profile_service import get_or_create_profile, get_profile
+from services.search_service import SearchResult
+from services.tutor_chat_service import ChatMessage
+
+# Key của nút nghe ở trang AI Tutor: speak_button(key="chat_<i>") tạo "tts_chat_<i>" và "tts_shown_chat_<i>".
+CHAT_AUDIO_KEY_PREFIX = "tts_shown_chat_"
 
 
 def current_user_id() -> str | None:
@@ -54,6 +62,39 @@ def show_lesson(analysis: TutorAnalysis, video_url: str, level: str, timings: di
 def clear_lesson() -> None:
     st.session_state.analysis = None
     st.session_state.timings = None
+
+
+def chat_history() -> list[ChatMessage]:
+    return st.session_state.setdefault("chat_history", [])
+
+
+def current_chat_session_id() -> str | None:
+    return st.session_state.get("chat_session_id")
+
+
+def set_chat_session_id(session_id: str | None) -> None:
+    st.session_state.chat_session_id = session_id
+
+
+def open_chat(session_id: str | None, messages: list[ChatMessage]) -> None:
+    st.session_state.chat_history = messages
+    st.session_state.chat_session_id = session_id
+    # Nút nghe của chat đặt key theo thứ tự tin nhắn: xóa để cuộc trò chuyện khác không hiện trình phát cũ.
+    for key in [key for key in st.session_state if str(key).startswith(CHAT_AUDIO_KEY_PREFIX)]:
+        del st.session_state[key]
+
+
+def clear_chat() -> None:
+    open_chat(None, [])
+
+
+def search_results() -> list[SearchResult] | None:
+    """None = chưa tìm lần nào trong phiên."""
+    return st.session_state.get("search_results")
+
+
+def set_search_results(results: list[SearchResult] | None) -> None:
+    st.session_state.search_results = results
 
 
 def logout() -> None:

@@ -1,0 +1,6 @@
+# Text-to-Speech chạy trên máy (không bắt buộc, khoảng 250MB với torch bản CPU).
+# Windows: pip install -r requirements-tts.txt
+# Linux/Docker: nên cài torch bản CPU trước để tránh tải bản CUDA vài GB:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+transformers>=4.45

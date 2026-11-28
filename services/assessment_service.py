@@ -1,5 +1,5 @@
 """
-Placement Test, chấm điểm không dùng Gemini:
+Placement Test, chấm điểm không dùng AI model:
 - Đạt một level khi đúng ít nhất MIN_CORRECT_TO_PASS câu của level đó.
 - Trình độ = level cao nhất mà mọi level từ A1 đến đó đều đạt; không đạt A1 -> "Below A1".
 - Đạt một level cao hơn kết quả -> đánh dấu `inconsistent`.

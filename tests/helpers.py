@@ -3,7 +3,51 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import numpy as np
+
+from models.schemas import TutorAnalysis
 from services import auth_service, database
+from services.embedding_service import normalize
+
+# Embedding giả cho test: mỗi chiều là một chủ đề, giá trị = số từ khóa của chủ đề có trong văn bản.
+TOPIC_KEYWORDS = [
+    ["travel", "trip", "luggage", "passport", "flight", "du lịch", "hành lý"],
+    ["food", "cook", "delicious", "menu", "món ăn", "ngon"],
+]
+
+
+def fake_embed_texts(texts: list[str]) -> np.ndarray:
+    vectors = [
+        [sum(word in text.lower() for word in words) for words in TOPIC_KEYWORDS] + [0.01] for text in texts
+    ]
+    return normalize(np.asarray(vectors, dtype=np.float32))
+
+
+def fake_embed_query(text: str) -> np.ndarray:
+    return fake_embed_texts([text])[0]
+
+
+def topic_analysis(topic: str) -> TutorAnalysis:
+    """Bài học có từ vựng thuộc một chủ đề ("travel" hoặc "food")."""
+    words = {
+        "travel": [("luggage", "hành lý"), ("passport", "hộ chiếu"), ("flight", "chuyến bay")],
+        "food": [("delicious", "ngon"), ("menu", "thực đơn"), ("cook", "nấu ăn")],
+    }[topic]
+    vocabulary = [
+        {"word": w, "ipa": "", "meaning_vi": m, "example": f"I need my {w}.", "example_vi": "Ví dụ."}
+        for w, m in words + [(f"{topic} extra {i}", "nghĩa") for i in range(2)]
+    ]
+    return TutorAnalysis.model_validate(
+        {
+            "summary": {"english": f"A video about {topic}.", "vietnamese": "Tóm tắt."},
+            "vocabulary": vocabulary,
+            "key_sentences": [
+                {"english": f"Sentence {i} about {topic}.", "vietnamese": "Câu.", "usage_vi": "Cách dùng."}
+                for i in range(5)
+            ],
+            "quiz": [],
+        }
+    )
 
 
 class TempDatabaseTestCase(unittest.TestCase):
